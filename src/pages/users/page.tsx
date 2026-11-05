@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/lib/supabase';
 import { getShops, type Shop } from '@/services/shops';
 import { getProfiles, updateProfile } from '@/services/profiles';
@@ -19,7 +19,7 @@ const shopDots: Record<string, string> = {
 };
 
 export default function UsersPage() {
-  const { user } = useAuthState();
+  const { user, loading } = useAuthState();
   const navigate = useNavigate();
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [shops, setShops] = useState<Shop[]>([]);
@@ -33,12 +33,7 @@ export default function UsersPage() {
   const [editShopId, setEditShopId] = useState('');
   const [editName, setEditName] = useState('');
 
-  useEffect(() => {
-    if (user?.role !== 'admin') { navigate('/'); return; }
-    loadData();
-  }, [user, navigate]);
-
-  async function loadData() {
+  const loadData = useCallback(async () => {
     try {
       const [profilesData, shopsData] = await Promise.all([getProfiles(), getShops()]);
       setProfiles(profilesData);
@@ -48,7 +43,13 @@ export default function UsersPage() {
       console.error('Failed to load user-management data:', err);
       setPageError('User-management data could not be loaded. Please try again.');
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    if (loading) return;
+    if (user?.role !== 'admin') { navigate('/'); return; }
+    loadData();
+  }, [user, loading, navigate, loadData]);
 
   async function handleCreateUser(e: React.FormEvent) {
     e.preventDefault();
