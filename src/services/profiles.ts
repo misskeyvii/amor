@@ -1,4 +1,4 @@
-import { supabaseAdmin } from '@/lib/supabase';
+import { supabase } from '@/lib/supabase';
 
 export interface Profile {
   id: string;
@@ -8,32 +8,32 @@ export interface Profile {
 }
 
 export async function getProfile(userId: string): Promise<Profile | null> {
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await supabase
     .from('profiles')
     .select('*')
     .eq('id', userId)
     .maybeSingle();
-  if (error) return null;
+  if (error) throw error;
   return data;
 }
 
 export async function getProfiles(): Promise<Profile[]> {
-  const { data, error } = await supabaseAdmin.from('profiles').select('*').order('name');
+  const { data, error } = await supabase.from('profiles').select('*').order('name');
   if (error) throw error;
   return data ?? [];
 }
 
 export async function createProfile(profile: Profile): Promise<void> {
-  const { error } = await supabaseAdmin.from('profiles').upsert(profile);
+  const { error } = await supabase.from('profiles').upsert(profile);
   if (error) throw error;
 }
 
 export async function updateProfile(id: string, updates: Partial<Profile>): Promise<void> {
-  const { error } = await supabaseAdmin.from('profiles').update(updates).eq('id', id);
+  const { error } = await supabase.from('profiles').update(updates).eq('id', id);
   if (error) throw error;
 }
 
 export async function deleteProfile(id: string): Promise<void> {
-  const { error } = await supabaseAdmin.from('profiles').delete().eq('id', id);
+  const { error } = await supabase.from('profiles').delete().eq('id', id);
   if (error) throw error;
 }

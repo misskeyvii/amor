@@ -10,41 +10,24 @@ export interface AuthUser {
   shopName: string | null;
 }
 
-const CACHE_KEY = 'auth_user';
-
-function saveCache(u: AuthUser) {
-  localStorage.setItem(CACHE_KEY, JSON.stringify(u));
-}
-
-function loadCache(): AuthUser | null {
-  try {
-    const raw = localStorage.getItem(CACHE_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
-
-function clearCache() {
-  localStorage.removeItem(CACHE_KEY);
-}
-
 async function fetchAuthUser(userId: string, email: string): Promise<AuthUser | null> {
-  const { data: profile } = await supabase
+  const { data: profile, error: profileError } = await supabase
     .from('profiles')
-    .select('*')
+    .select('name,role,shop_id')
     .eq('id', userId)
     .maybeSingle();
 
+  if (profileError) throw profileError;
   if (!profile) return null;
 
   let shopName: string | null = null;
   if (profile.shop_id) {
-    const { data: shop } = await supabase
+    const { data: shop, error: shopError } = await supabase
       .from('shops')
       .select('name')
       .eq('id', profile.shop_id)
       .maybeSingle();
+    if (shopError) throw shopError;
     shopName = shop?.name ?? null;
   }
 
@@ -59,77 +42,48 @@ async function fetchAuthUser(userId: string, email: string): Promise<AuthUser | 
 }
 
 export function useAuthState() {
-  const [user, setUser] = useState<AuthUser | null>(loadCache);
-  const [loading, setLoading] = useState(!loadCache());
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
-      if (!session?.user) {
-        clearCache();
-        setUser(null);
-        setLoading(false);
-        return;
-      }
-
-      const cached = loadCache();
-      if (cached && cached.id === session.user.id) {
-        setUser(cached);
-        setLoading(false);
-        return;
-      }
-
-      const u = await fetchAuthUser(session.user.id, session.user.email ?? '');
-      if (u) {
-        saveCache(u);
-        setUser(u);
-      } else {
-        clearCache();
-        setUser(null);
-      }
-      setLoading(false);
-    });
+    let active = true;
+    supabase.auth.getSession()
+      .then(async ({ data: { session }, error }) => {
+        if (error) throw error;
+        if (!session?.user) return;
+        const authUser = await fetchAuthUser(session.user.id, session.user.email ?? '');
+        if (!authUser) {
+          await supabase.auth.signOut();
+          throw new Error('The signed-in account does not have a profile.');
+        }
+        if (active) setUser(authUser);
+      })
+      .catch((error: unknown) => {
+        console.error('Failed to restore the signed-in user profile:', error);
+        if (active) setUser(null);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
   }, []);
 
-  const login = useCallback(async (email: string, password: string): Promise<boolean> => {
+  const login = useCallback(async (email: string, password: string): Promise<void> => {
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-    // Debug: log auth response to help trace client-side failures
-    // eslint-disable-next-line no-console
-    console.debug('auth.signInWithPassword response', { data, error });
-    if (error || !data.session) return false;
-
-    // Log session object
-    // eslint-disable-next-line no-console
-    console.debug('auth session', data.session);
+    if (error) throw error;
+    if (!data.session) throw new Error('Sign-in did not return an authenticated session.');
 
     const u = await fetchAuthUser(data.session.user.id, email);
-    // eslint-disable-next-line no-console
-    console.debug('fetched profile', u);
-    if (u) {
-      saveCache(u);
-      setUser(u);
-      return true;
+    if (!u) {
+      await supabase.auth.signOut();
+      throw new Error('Your account does not have a profile. Ask an administrator to set it up.');
     }
-
-    // If profile is missing or restricted by RLS, check if this is the super admin email
-    // eslint-disable-next-line no-console
-    console.debug('profile missing or inaccessible, checking for super admin');
-    const isAdminEmail = email === 'amor@ent.com';
-    const fallback = {
-      id: data.session.user.id,
-      email,
-      name: isAdminEmail ? 'Amor Admin' : email,
-      role: isAdminEmail ? 'admin' : 'employee',
-      shopId: null,
-      shopName: null,
-    } as AuthUser;
-    saveCache(fallback);
-    setUser(fallback);
-    return true;
+    setUser(u);
   }, []);
 
   const logout = useCallback(async () => {
-    await supabase.auth.signOut();
-    clearCache();
+    const { error } = await supabase.auth.signOut();
+    if (error) throw error;
     setUser(null);
   }, []);
 

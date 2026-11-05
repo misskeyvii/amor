@@ -11,26 +11,33 @@ export default function SalesPage() {
   const [sales, setSales] = useState<Sale[]>([]);
   const [shops, setShops] = useState<Shop[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [filterShop, setFilterShop] = useState(user?.role === 'employee' ? (user.shopId ?? '') : '');
+  const [filterShop, setFilterShop] = useState('');
   const [filterCategory, setFilterCategory] = useState('');
   const [filterDate, setFilterDate] = useState(TODAY);
   const [filterPayment, setFilterPayment] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
   useEffect(() => {
-    const shopId = user?.role === 'employee' ? (user.shopId ?? undefined) : undefined;
-    setFilterShop(shopId ?? '');
-    Promise.all([
-      getSales({ shopId }),
-      getShops(),
-      getCategories(shopId),
-    ]).then(([salesData, shopsData, categoriesData]) => {
-      setSales(salesData);
-      setShops(user?.role === 'employee' ? shopsData.filter((s) => s.id === user.shopId) : shopsData);
-      setCategories(categoriesData);
-      setLoading(false);
-    });
+    const assignedShopId = user?.role === 'employee' ? (user.shopId ?? undefined) : undefined;
+    setFilterShop('');
+    if (user?.role === 'employee') setFilterDate('');
+    setLoading(true);
+    setLoadError('');
+    Promise.all([getSales(), getShops(), getCategories(assignedShopId)])
+      .then(([salesData, shopsData, categoriesData]) => {
+        setSales(salesData);
+        setShops(user?.role === 'employee' ? shopsData.filter((s) => s.id === assignedShopId) : shopsData);
+        setCategories(categoriesData);
+      })
+      .catch((err: unknown) => {
+        console.error('Failed to load sales history:', err);
+        setLoadError('Sales history could not be loaded. Please try again.');
+      })
+      .finally(() => {
+        setLoading(false);
+      });
   }, [user]);
 
   const visibleSales = useMemo(() => sales.filter((s) => {
@@ -59,6 +66,7 @@ export default function SalesPage() {
 
   return (
     <div className="space-y-6">
+      {loadError && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-gray-900">Sales</h1>
@@ -131,7 +139,7 @@ export default function SalesPage() {
         </select>
         {(filterDate || filterShop || filterCategory || searchQuery || filterPayment) && (
           <button
-            onClick={() => { setFilterDate(''); setFilterShop(isEmployee ? (user?.shopId ?? '') : ''); setFilterCategory(''); setSearchQuery(''); setFilterPayment(''); }}
+            onClick={() => { setFilterDate(''); setFilterShop(''); setFilterCategory(''); setSearchQuery(''); setFilterPayment(''); }}
             className="flex items-center gap-1.5 border border-gray-200 rounded-xl px-3 py-2.5 text-sm text-gray-500 hover:text-gray-700 hover:bg-gray-50 bg-white cursor-pointer whitespace-nowrap transition-colors"
           >
             <i className="ri-close-circle-line"></i>

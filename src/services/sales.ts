@@ -2,6 +2,7 @@ import { supabase } from '@/lib/supabase';
 
 export interface Sale {
   id: string;
+  employee_id?: string | null;
   shop_id: string;
   shop_name: string;
   product_id: string | null;
@@ -20,12 +21,25 @@ export interface Sale {
 }
 
 export async function getSales(filters?: { shopId?: string; date?: string }): Promise<Sale[]> {
-  let query = supabase.from('sales').select('*').order('sale_date', { ascending: false });
-  if (filters?.shopId) query = query.eq('shop_id', filters.shopId);
-  if (filters?.date) query = query.gte('sale_date', `${filters.date}T00:00:00`).lte('sale_date', `${filters.date}T23:59:59`);
-  const { data, error } = await query;
-  if (error) throw error;
-  return data ?? [];
+  const buildQuery = () => {
+    let query = supabase.from('sales').select('*').order('sale_date', { ascending: false });
+    if (filters?.shopId) query = query.eq('shop_id', filters.shopId);
+    if (filters?.date) {
+      const endDate = new Date(`${filters.date}T00:00:00.000Z`);
+      endDate.setUTCDate(endDate.getUTCDate() + 1);
+      query = query.gte('sale_date', `${filters.date}T00:00:00.000Z`).lt('sale_date', endDate.toISOString());
+    }
+    return query;
+  };
+
+  const sales: Sale[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await buildQuery().range(from, from + 999);
+    if (error) throw error;
+    const page = data ?? [];
+    sales.push(...page);
+    if (page.length < 1000) return sales;
+  }
 }
 
 export async function createSale(sale: Omit<Sale, 'id'>): Promise<Sale> {

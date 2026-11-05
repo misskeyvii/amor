@@ -20,6 +20,7 @@ function getBottomNav(user: { role: string; shopId?: string | null }) {
   }
   const nav = [
     { path: '/', icon: 'ri-dashboard-line', label: 'Home' },
+    { path: '/sales', icon: 'ri-history-line', label: 'My Sales' },
     { path: '/sell', icon: 'ri-shopping-cart-2-line', label: 'Sell' },
     { path: '/my-debt', icon: 'ri-file-list-3-line', label: 'My Debts' }
   ];

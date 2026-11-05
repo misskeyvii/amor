@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAuthState } from '@/hooks/useAuth';
 import { getCategory, getShop } from '@/services/shops';
-import { getProducts, updateProduct, type Product } from '@/services/products';
+import { getProducts, type Product } from '@/services/products';
 import { getSales, recordSale, type Sale } from '@/services/sales';
 import { createDebt, type Debt } from '@/services/debts';
 
@@ -28,12 +28,22 @@ export default function SellPage() {
   const [customerPhone, setCustomerPhone] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [inventoryStale, setInventoryStale] = useState(false);
+  const [inventoryLoadError, setInventoryLoadError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
     if (!shopId) return;
-    getProducts(shopId).then(setProducts);
-    getSales({ shopId, date: TODAY }).then(setTodaySales);
+    Promise.all([getProducts(shopId), getSales({ shopId, date: TODAY })])
+      .then(([productsData, salesData]) => {
+        setProducts(productsData);
+        setTodaySales(salesData);
+        setInventoryLoadError('');
+      })
+      .catch((err: unknown) => {
+        console.error('Failed to load the sale form data:', err);
+        setInventoryLoadError('Products or sales could not be loaded. Reload this page and try again.');
+      });
   }, [shopId]);
 
   const selectedProduct = products.find((p) => p.id === productId);
@@ -58,26 +68,6 @@ export default function SellPage() {
       setBargainPrice('');
       setIsBargained(false);
       setGasSaleType('swap');
-    }
-  };
-
-  // Computes the new inventory numbers for a sale/debt, persists them to the
-  // database via updateProduct, and returns the same fields so local state
-  // can be updated to match what's now actually in the DB.
-  const deductInventory = async (product: Product, qty: number, saleType: GasSaleType) => {
-    if (product.is_gas) {
-      const newFull = Math.max(0, (product.full_cylinders ?? product.stock) - qty);
-      const newEmpty = saleType === 'swap'
-        ? (product.empty_cylinders ?? 0) + qty
-        : (product.empty_cylinders ?? 0);
-      const updates = { full_cylinders: newFull, empty_cylinders: newEmpty, stock: newFull };
-      await updateProduct(product.id, updates);
-      return updates;
-    } else {
-      const newStock = Math.max(0, product.stock - qty);
-      const updates = { stock: newStock };
-      await updateProduct(product.id, updates);
-      return updates;
     }
   };
 
@@ -139,11 +129,14 @@ export default function SellPage() {
           gas_sale_type: selectedProduct.is_gas ? gasSaleType : 'swap',
         });
 
-        // For regular sales, always swap: reduce full and increase empty
-        const updates = await deductInventory(selectedProduct, quantity, 'swap');
-        setProducts((prev) => prev.map((p) => p.id === productId ? { ...p, ...updates } : p));
-
         setTodaySales((prev) => [newSale, ...prev]);
+        try {
+          setProducts(await getProducts(shopId));
+        } catch (refreshError) {
+          setInventoryStale(true);
+          console.error('Sale was saved, but inventory refresh failed:', refreshError);
+          alert('The sale was recorded, but stock could not be refreshed. Reload this page before recording another sale.');
+        }
       }
 
       setProductId('');
@@ -168,6 +161,8 @@ export default function SellPage() {
 
   return (
     <div className="space-y-4 pb-24 lg:pb-6">
+      {inventoryLoadError && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{inventoryLoadError}</div>}
+      {inventoryStale && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">Stock could not be refreshed after the last sale. Reload this page before recording another sale.</div>}
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -454,7 +449,7 @@ export default function SellPage() {
 
         <button
           type="submit"
-          disabled={submitting || !productId || !originalPrice || (isBargained && !bargainPrice) || (isDebt && !customerName)}
+          disabled={submitting || inventoryStale || !productId || !originalPrice || (isBargained && !bargainPrice) || (isDebt && !customerName)}
           className={`w-full hover:opacity-90 disabled:opacity-40 text-black font-bold py-4 rounded-xl text-base transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap ${isDebt ? 'bg-red-600' : 'bg-gray-900'}`}
         >
           {submitting ? (

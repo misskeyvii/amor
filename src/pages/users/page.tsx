@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
-import { supabaseAdmin } from '@/lib/supabase';
+import { supabase } from '@/lib/supabase';
 import { getShops, type Shop } from '@/services/shops';
-import { createProfile, deleteProfile, getProfiles, updateProfile } from '@/services/profiles';
+import { getProfiles, updateProfile } from '@/services/profiles';
 import { useAuthState } from '@/hooks/useAuth';
 import { useNavigate } from 'react-router-dom';
 
@@ -27,6 +27,7 @@ export default function UsersPage() {
   const [form, setForm] = useState({ name: '', email: '', password: '', role: 'employee', shop_id: '' });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [pageError, setPageError] = useState('');
   const [success, setSuccess] = useState('');
   const [editProfile, setEditProfile] = useState<Profile | null>(null);
   const [editShopId, setEditShopId] = useState('');
@@ -38,12 +39,15 @@ export default function UsersPage() {
   }, [user, navigate]);
 
   async function loadData() {
-    const [profilesData, shopsData] = await Promise.all([
-      getProfiles(),
-      getShops(),
-    ]);
-    setProfiles(profilesData);
-    setShops(shopsData);
+    try {
+      const [profilesData, shopsData] = await Promise.all([getProfiles(), getShops()]);
+      setProfiles(profilesData);
+      setShops(shopsData);
+      setPageError('');
+    } catch (err) {
+      console.error('Failed to load user-management data:', err);
+      setPageError('User-management data could not be loaded. Please try again.');
+    }
   }
 
   async function handleCreateUser(e: React.FormEvent) {
@@ -52,20 +56,18 @@ export default function UsersPage() {
     setError('');
 
     try {
-      const { data, error: signUpError } = await supabaseAdmin.auth.admin.createUser({
-        email: form.email,
-        password: form.password,
-        email_confirm: true,
+      const { error: createError } = await supabase.functions.invoke('manage-users', {
+        body: {
+          action: 'create',
+          email: form.email,
+          password: form.password,
+          name: form.name,
+          role: form.role,
+          shop_id: form.shop_id || null,
+        },
       });
 
-      if (signUpError) throw signUpError;
-
-      await createProfile({
-        id: data.user.id,
-        name: form.name,
-        role: form.role as Profile['role'],
-        shop_id: form.shop_id || null,
-      });
+      if (createError) throw createError;
 
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create user');
@@ -82,15 +84,30 @@ export default function UsersPage() {
   }
 
   async function handleUpdateShop(profile: Profile) {
-    await updateProfile(profile.id, { shop_id: editShopId || null, name: editName || profile.name });
-    setEditProfile(null);
-    loadData();
+    setPageError('');
+    try {
+      await updateProfile(profile.id, { shop_id: editShopId || null, name: editName || profile.name });
+      setEditProfile(null);
+      await loadData();
+    } catch (err) {
+      console.error('Failed to update user profile:', err);
+      setPageError(err instanceof Error ? err.message : 'Failed to update user profile');
+    }
   }
 
   async function handleDeleteUser(id: string) {
-    await supabaseAdmin.auth.admin.deleteUser(id);
-    await deleteProfile(id);
-    loadData();
+    setError('');
+    setPageError('');
+    try {
+      const { error: deleteError } = await supabase.functions.invoke('manage-users', {
+        body: { action: 'delete', user_id: id },
+      });
+      if (deleteError) throw deleteError;
+      await loadData();
+    } catch (err) {
+      console.error('Failed to delete user:', err);
+      setPageError(err instanceof Error ? err.message : 'Failed to delete user');
+    }
   }
 
   const shopName = (id: string | null) => shops.find((s) => s.id === id)?.name ?? 'No shop';
@@ -110,6 +127,8 @@ export default function UsersPage() {
           Add User
         </button>
       </div>
+
+      {pageError && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{pageError}</div>}
 
       {success && (
         <div className="flex items-center gap-2 bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3">

@@ -1,4 +1,4 @@
-import { supabaseAdmin } from '@/lib/supabase';
+import { supabase } from '@/lib/supabase';
 
 export interface RefillLog {
   id: string;
@@ -13,7 +13,7 @@ export interface RefillLog {
 }
 
 export async function getRefillLogs(): Promise<RefillLog[]> {
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await supabase
     .from('refill_logs')
     .select('*')
     .order('created_at', { ascending: false })
@@ -24,6 +24,6 @@ export async function getRefillLogs(): Promise<RefillLog[]> {
 
 export async function createRefillLog(log: Omit<RefillLog, 'id' | 'created_at'>): Promise<void> {
   const id = `refill-${Date.now()}`;
-  const { error } = await supabaseAdmin.from('refill_logs').insert({ id, ...log });
+  const { error } = await supabase.from('refill_logs').insert({ id, ...log });
   if (error) throw error;
 }

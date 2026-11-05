@@ -19,12 +19,14 @@ export default function LoginPage() {
     e.preventDefault();
     setError('');
     setLoading(true);
-    const ok = await login(email, password);
-    setLoading(false);
-    if (ok) {
+    try {
+      await login(email, password);
       navigate('/', { replace: true });
-    } else {
-      setError('Invalid email or password. Please try again.');
+    } catch (err) {
+      console.error('Sign in failed:', err);
+      setError(err instanceof Error ? err.message : 'Sign in failed. Please try again.');
+    } finally {
+      setLoading(false);
     }
   };
 

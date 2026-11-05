@@ -1,0 +1,4 @@
+project_id = "amor"
+
+[functions.manage-users]
+verify_jwt = true
