@@ -30,7 +30,7 @@ interface GroupedLogs {
 }
 
 export default function RefillHistoryPage() {
-  const { user } = useAuthState();
+  const { user, loading: authLoading } = useAuthState();
   const navigate = useNavigate();
   const [logs, setLogs] = useState<RefillLog[]>([]);
   const [loading, setLoading] = useState(true);
@@ -38,6 +38,7 @@ export default function RefillHistoryPage() {
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
+    if (authLoading) return;
     if (user?.role !== 'admin') {
       navigate('/');
       return;
@@ -47,7 +48,7 @@ export default function RefillHistoryPage() {
       setLogs(data);
       setLoading(false);
     });
-  }, [user, navigate]);
+  }, [user, authLoading, navigate]);
 
   const groupedByDate = useMemo(() => {
     // Filter logs

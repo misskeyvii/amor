@@ -25,7 +25,7 @@ const categoryIcons: Record<string, string> = {
 };
 
 export default function ProductsPage() {
-  const { user } = useAuthState();
+  const { user, loading: authLoading } = useAuthState();
   const navigate = useNavigate();
 
   const [products, setProducts] = useState<Product[]>([]);
@@ -43,6 +43,7 @@ export default function ProductsPage() {
   const [viewMode, setViewMode] = useState<'products' | 'categories'>('products');
 
   useEffect(() => {
+    if (authLoading) return;
     if (user?.role !== 'admin') {
       navigate('/');
       return;
@@ -53,9 +54,9 @@ export default function ProductsPage() {
       setShops(s);
       setLoading(false);
     });
-  }, [user, navigate]);
+  }, [user, authLoading, navigate]);
 
-  if (user?.role !== 'admin') return null;
+  if (authLoading || user?.role !== 'admin') return null;
 
   const toggleCat = (catId: string) => {
     setCollapsedCats((prev) => {

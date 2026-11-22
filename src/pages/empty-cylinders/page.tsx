@@ -35,7 +35,7 @@ function formatDateTime(dateStr: string) {
 }
 
 export default function EmptyCylindersPage() {
-  const { user } = useAuthState();
+  const { user, loading: authLoading } = useAuthState();
   const navigate = useNavigate();
 
   const [products, setProducts] = useState<Product[]>([]);
@@ -55,6 +55,7 @@ export default function EmptyCylindersPage() {
   const [expandedShops, setExpandedShops] = useState<Set<string>>(new Set());
 
   useEffect(() => {
+    if (authLoading) return;
     if (user?.role !== 'admin') { navigate('/'); return; }
     Promise.all([getProducts(), getShops(), getRefillLogs()]).then(([p, s, l]) => {
       const gas = p.filter((x) => x.is_gas);
@@ -69,7 +70,7 @@ export default function EmptyCylindersPage() {
       setRestockValues(Object.fromEntries(nonGas.map((x) => [x.id, '1'])));
       setLoading(false);
     });
-  }, [user, navigate]);
+  }, [user, authLoading, navigate]);
 
   const gasProducts = useMemo(() => products.filter((x) => x.is_gas), [products]);
   const totalFull = gasProducts.reduce((s, x) => s + (x.full_cylinders ?? x.stock), 0);
