@@ -4,7 +4,16 @@ import { getSales, type Sale } from '@/services/sales';
 import { getCategories, getShops, type Category, type Shop } from '@/services/shops';
 import { useAuthState } from '@/hooks/useAuth';
 
-const TODAY = new Date().toISOString().split('T')[0];
+function getLocalDateKey(value: string | Date): string {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+const TODAY = getLocalDateKey(new Date());
 
 export default function SalesPage() {
   const { user } = useAuthState();
@@ -43,7 +52,7 @@ export default function SalesPage() {
   const visibleSales = useMemo(() => sales.filter((s) => {
     if (filterShop && s.shop_id !== filterShop) return false;
     if (filterCategory && s.category !== filterCategory) return false;
-    if (filterDate && !s.sale_date.startsWith(filterDate)) return false;
+    if (filterDate && getLocalDateKey(s.sale_date) !== filterDate) return false;
     if (filterPayment && s.payment_method !== filterPayment) return false;
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
@@ -55,7 +64,7 @@ export default function SalesPage() {
     return true;
   }), [sales, filterShop, filterCategory, filterDate, filterPayment, searchQuery]);
 
-  const todaySales = sales.filter((s) => s.sale_date.startsWith(TODAY));
+  const todaySales = sales.filter((s) => getLocalDateKey(s.sale_date) === TODAY);
   const todayTotal = todaySales.reduce((sum, s) => sum + s.total, 0);
   const todayQty = todaySales.reduce((sum, s) => sum + s.quantity, 0);
   const todayCash = todaySales.filter((s) => s.payment_method === 'cash').reduce((sum, s) => sum + s.total, 0);
